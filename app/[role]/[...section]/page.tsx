@@ -1,0 +1,4 @@
+import { notFound } from 'next/navigation';
+import { WorkspaceScreen } from '@/components/workspace-screen';
+const sections:Record<string,string[]>={student:['dashboard','explore','applications','saved','chat','schedule','portfolio','wallet','profile','notifications'],business:['dashboard','shifts','applicants','chat','active-shifts','finance','profile'],admin:['dashboard','users','businesses','shifts','transactions','reports','disputes','finance','settings']};
+export default async function WorkspacePage({params}:{params:Promise<{role:string;section:string[]}>}){const {role,section}=await params;if(!sections[role]?.includes(section[0])||section.length>2)notFound();if(section.length===2&&!['applications','shifts'].includes(section[0]))notFound();return <WorkspaceScreen role={role} section={section}/>;}

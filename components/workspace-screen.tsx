@@ -1,0 +1,27 @@
+'use client';
+import { motion,useReducedMotion } from 'framer-motion';
+import { useWorkspace } from './layout/workspace-provider';
+import { Skeleton,Empty,Button } from './ui/primitives';
+import { Dashboard } from './dashboard';
+import { Explore } from './swipe/explore';
+import { StudentProfile } from './student/profile';
+import { Portfolio } from './student/portfolio';
+import { Schedule } from './student/schedule';
+import { Applications } from './student/applications';
+import { Notifications } from './student/notifications';
+import { Chat } from './chat/chat';
+import { Wallet } from './wallet/wallet';
+import { BusinessShifts,ShiftForm } from './business/shifts';
+import { Applicants,ActiveShifts } from './business/applicants';
+import { BusinessProfile } from './business/profile';
+import { Finance } from './charts/finance';
+import { AdminRecords,Settings } from './admin/admin';
+export function WorkspaceScreen({role,section}:{role:string;section:string[]}){const {data,error,reload}=useWorkspace(),reduce=useReducedMotion();if(!data)return error?<Empty title="We couldn’t load your workspace" body={error}><Button onClick={()=>void reload()}>Try again</Button></Empty>:<Skeleton/>;const page=section[0];let screen:React.ReactNode;
+  if(page==='dashboard')screen=<Dashboard role={role}/>;
+  else if(page==='chat')screen=<Chat/>;
+  else if(page==='finance')screen=<Finance admin={role==='admin'}/>;
+  else if(role==='admin')screen=page==='settings'?<Settings/>:<AdminRecords section={page}/>;
+  else if(role==='business')screen=page==='shifts'?(section[1]?<ShiftForm id={section[1]==='new'?undefined:section[1]}/>:<BusinessShifts/>):page==='applicants'?<Applicants/>:page==='active-shifts'?<ActiveShifts/>:<BusinessProfile/>;
+  else screen=page==='explore'?<Explore/>:page==='saved'?<Explore savedOnly/>:page==='profile'?<StudentProfile/>:page==='portfolio'?<Portfolio/>:page==='schedule'?<Schedule/>:page==='wallet'?<Wallet/>:page==='notifications'?<Notifications/>:<Applications id={section[1]}/>;
+  return <motion.div key={section.join('/')} initial={{opacity:0,y:reduce?0:8}} animate={{opacity:1,y:0}} transition={{duration:reduce?0:0.2}}>{screen}</motion.div>;
+}

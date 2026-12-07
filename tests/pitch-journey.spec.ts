@@ -1,0 +1,66 @@
+import { test,expect } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+const origin=process.env.TINDEARN_TEST_ORIGIN||'http://localhost:3100';
+test('two browser profiles complete the normal-rate investor pitch journey',async({browser})=>{
+  const studentContext=await browser.newContext(),businessContext=await browser.newContext();
+  const student=await studentContext.newPage(),business=await businessContext.newPage();
+  const title='Pitch photography '+randomUUID().slice(0,6);
+  const errors:string[]=[];
+  student.on('pageerror',e=>errors.push(e.message));business.on('pageerror',e=>errors.push(e.message));
+  try{
+    for(const [page,role] of [[student,'Student'],[business,'Business']] as const){
+      await page.goto(origin+'/demo');await page.getByRole('button',{name:role+' demo',exact:true}).click();await expect(page).toHaveURL(new RegExp('/'+role.toLowerCase()+'/dashboard'));await expect(page.locator('h1')).toBeVisible();
+    }
+    const initial=await (await student.request.get(origin+'/api/state')).json();
+    await business.goto(origin+'/business/shifts/new');
+    await business.getByLabel('Shift title').fill(title);
+    await business.getByLabel('Category',{exact:true}).selectOption('Media');
+    await business.getByLabel('What will the worker do?').fill('Fictional photography assignment at a supervised public venue. All work and payments in this test are simulated.');
+    await business.getByRole('button',{name:'Photography',exact:true}).click();
+    await business.getByLabel('Venue & neighbourhood').fill('Fictional Jaipur public studio');
+    await business.getByLabel('Base hourly rate (₹)').fill('250');
+    await business.getByRole('checkbox',{name:/I confirm this is lawful/}).check();
+    await business.getByRole('button',{name:'Publish opportunity'}).click();
+    await expect(business.getByRole('heading',{name:'Your opportunity is live.'})).toBeVisible();
+    const businessState=await (await business.request.get(origin+'/api/state')).json();
+    const shift=businessState.shifts.find((s:{title:string})=>s.title===title);
+    expect(shift.ratePaise).toBe(25000);expect(shift.surge).toBe(false);
+    await student.goto(origin+'/student/explore');await student.getByLabel('Search shifts').fill(title);
+    await expect(student.locator('.swipe-card h2')).toHaveText(title);
+    await student.getByRole('button',{name:'Apply to shift',exact:true}).click();
+    await expect(student.getByRole('status').filter({hasText:'Application sent.'})).toBeVisible();
+    await business.goto(origin+'/business/applicants?shift='+shift.id);
+    await business.getByRole('button',{name:'Accept',exact:true}).click();
+    await expect(business.getByRole('status').filter({hasText:'Applicant accepted.'})).toBeVisible();
+    const matched=await (await student.request.get(origin+'/api/state')).json();
+    const application=matched.applications.find((a:{shiftId:string})=>a.shiftId===shift.id);
+    await student.goto(origin+'/student/chat?conversation='+application.conversation.id);
+    await student.getByLabel('Message your shift team').fill('Thank you! I am ready for the demonstration shift.');
+    await student.getByRole('button',{name:'Send message'}).click();
+    await expect(student.getByRole('log').getByText('Thank you! I am ready for the demonstration shift.',{exact:true})).toBeVisible();
+    await student.goto(origin+'/student/applications/'+application.id);
+    await student.getByRole('button',{name:'Demo GPS check-in',exact:true}).click();
+    await expect(student.getByRole('button',{name:'Verify & start shift'})).toBeVisible();
+    await business.goto(origin+'/business/active-shifts');
+    const active=business.locator('.application-card').filter({has:business.getByRole('heading',{name:title,exact:true})});
+    await active.getByRole('button',{name:'Generate shift OTP'}).click();
+    const otp=await business.locator('.otp-display').innerText();expect(otp).toMatch(/^\d{4}$/);
+    await business.getByRole('button',{name:'Done',exact:true}).click();
+    await student.getByLabel('Manager’s four-digit start OTP').fill(otp);
+    await student.getByRole('button',{name:'Verify & start shift'}).click();
+    await expect(student.locator('.timer-digits')).toBeVisible();
+    await student.reload();await expect(student.locator('.timer-digits')).toBeVisible();
+    await student.getByRole('button',{name:'Simulate agreed hours · demo only'}).click();
+    await expect(student.getByRole('status').filter({hasText:'Demo timer advanced'})).toBeVisible();
+    await student.getByRole('button',{name:'End shift & request confirmation'}).click();
+    await expect(student.getByText('Your work is awaiting confirmation',{exact:true})).toBeVisible();
+    await business.reload();
+    await active.getByRole('button',{name:'Confirm completion & settle'}).click();
+    await expect(business.getByRole('status').filter({hasText:'Completion confirmed.'})).toBeVisible();
+    await student.goto(origin+'/student/wallet');await expect(student.locator('.wallet-balance')).toBeVisible();
+    const credited=await (await student.request.get(origin+'/api/state')).json();
+    expect(credited.wallet.balancePaise).toBe(initial.wallet.balancePaise+75000);
+    expect(credited.wallet.transactions.filter((t:{description:string})=>t.description==='Shift earnings: '+title)).toHaveLength(1);
+    expect(errors).toEqual([]);
+  }finally{await studentContext.close();await businessContext.close();}
+});

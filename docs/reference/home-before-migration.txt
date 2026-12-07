@@ -1,0 +1,20 @@
+﻿export default function Home() {
+  return (
+    <main style={{
+      background: "#040508",
+      color: "#D4AF37",
+      minHeight: "100vh",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      fontFamily: "Arial"
+    }}>
+      <h1 style={{ fontSize: "64px" }}>TindEarn</h1>
+      <h2>Swipe. Work. Earn.</h2>
+      <p style={{ color: "#22E584" }}>
+        Application is running successfully.
+      </p>
+    </main>
+  );
+}

@@ -1,0 +1,5 @@
+'use client';
+import { useState } from 'react';
+import { Modal,Field,Button } from '../ui/primitives';
+import { useWorkspace } from '../layout/workspace-provider';
+export function ReportDialog({target,onClose,dispute=false}:{target:{shiftId?:string;conversationId?:string;subjectUserId?:string;applicationId?:string};onClose:()=>void;dispute?:boolean}){const {act,busy}=useWorkspace(),[reason,setReason]=useState('');return <Modal title={dispute?'Open a shift dispute':'Report a concern'} onClose={onClose}><p className="muted">{dispute?'Settlement will be paused while a platform administrator reviews this simulated dispute.':'Tell the platform administrator what happened. Your report is stored privately.'}</p><form onSubmit={async e=>{e.preventDefault();if(await act(dispute?'disputes':'reports',{...target,reason},dispute?'Dispute opened for review':'Report submitted'))onClose();}}><Field label="What should we review?"><textarea required minLength={10} maxLength={2000} value={reason} onChange={e=>setReason(e.target.value)} rows={5}/></Field><Button type="submit" busy={busy}>Submit for review</Button></form></Modal>;}

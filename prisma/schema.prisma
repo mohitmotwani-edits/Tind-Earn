@@ -1,0 +1,410 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+datasource db {
+  provider = "sqlite"
+  url = env("DATABASE_URL")
+}
+enum Role {
+  STUDENT
+  BUSINESS
+  ADMIN
+}
+enum ApplicationStatus {
+  APPLIED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  CANCELLED
+  IN_PROGRESS
+  AWAITING_CONFIRMATION
+  COMPLETED
+  DISPUTED
+}
+enum ShiftStatus {
+  OPEN
+  CLOSED
+  CANCELLED
+  REMOVED
+}
+enum LedgerType {
+  SHIFT_EARNINGS
+  EMPLOYER_FUNDING
+  PLATFORM_FEE
+  WITHDRAWAL
+  REFUND
+  DISPUTE_ADJUSTMENT
+}
+model User {
+  id String @id @default(cuid())
+  name String
+  email String @unique
+  mobile String
+  passwordHash String
+  role Role
+  isDemo Boolean @default(false)
+  suspended Boolean @default(false)
+  notificationsEnabled Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  sessions Session[]
+  student StudentProfile?
+  business BusinessProfile?
+  skills UserSkill[]
+  portfolio PortfolioItem[]
+  availability AvailabilityBlock[]
+  academics AcademicSchedule[]
+  applications Application[]
+  saved SavedShift[]
+  passed PassedShift[]
+  participants ConversationParticipant[]
+  messages Message[]
+  wallet Wallet?
+  notifications Notification[]
+  reports Report[]
+  ratingsGiven Rating[] @relation("RatingAuthor")
+  ratingsReceived Rating[] @relation("RatingSubject")
+  disputes Dispute[]
+  auditLogs AuditLog[]
+  operatingExpenses OperatingExpense[]
+  @@index([role, suspended])
+}
+model Session {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  userId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId, expiresAt])
+}
+model StudentProfile {
+  id String @id @default(cuid())
+  userId String @unique
+  city String @default("Jaipur")
+  college String?
+  collegeEmail String?
+  bio String @default("")
+  avatar String @default("TE")
+  eligibleAdult Boolean
+  guardEnabled Boolean @default(true)
+  preferences Json @default("[]")
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+}
+model BusinessProfile {
+  id String @id @default(cuid())
+  userId String @unique
+  name String
+  category String
+  address String
+  description String
+  verification String @default("PENDING")
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  shifts Shift[]
+}
+model Skill {
+  id String @id @default(cuid())
+  name String @unique
+  category String
+  users UserSkill[]
+  shifts ShiftSkill[]
+  @@index([category])
+}
+model UserSkill {
+  userId String
+  skillId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  skill Skill @relation(fields:[skillId], references:[id], onDelete:Cascade)
+  @@id([userId,skillId])
+}
+model PortfolioItem {
+  id String @id @default(cuid())
+  userId String
+  title String
+  description String
+  category String
+  url String?
+  storageKey String?
+  mimeType String?
+  originalName String?
+  bytes Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId])
+}
+model AvailabilityBlock {
+  id String @id @default(cuid())
+  userId String
+  label String
+  day Int
+  startMinute Int
+  endMinute Int
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId,day])
+}
+model AcademicSchedule {
+  id String @id @default(cuid())
+  userId String
+  label String
+  day Int
+  startMinute Int
+  endMinute Int
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId,day])
+}
+model Shift {
+  id String @id @default(cuid())
+  businessId String
+  title String
+  description String
+  category String
+  venue String
+  city String @default("Jaipur")
+  latitude Float?
+  longitude Float?
+  startsAt DateTime
+  endsAt DateTime
+  deadline DateTime
+  baseRatePaise Int
+  ratePaise Int
+  surge Boolean @default(false)
+  capacity Int
+  acceptedCount Int @default(0)
+  safety String
+  status ShiftStatus @default(OPEN)
+  isDemo Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  business BusinessProfile @relation(fields:[businessId], references:[id], onDelete:Restrict)
+  skills ShiftSkill[]
+  applications Application[]
+  saved SavedShift[]
+  passed PassedShift[]
+  reports Report[]
+  @@index([status, startsAt, deadline])
+  @@index([businessId, status])
+}
+model ShiftSkill {
+  shiftId String
+  skillId String
+  shift Shift @relation(fields:[shiftId], references:[id], onDelete:Cascade)
+  skill Skill @relation(fields:[skillId], references:[id], onDelete:Restrict)
+  @@id([shiftId,skillId])
+}
+model Application {
+  id String @id @default(cuid())
+  userId String
+  shiftId String
+  status ApplicationStatus @default(APPLIED)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields:[userId], references:[id], onDelete:Restrict)
+  shift Shift @relation(fields:[shiftId], references:[id], onDelete:Restrict)
+  conversation Conversation?
+  checkIn CheckIn?
+  attendance ShiftSession?
+  otp ShiftOtp?
+  disputes Dispute[]
+  ratings Rating[]
+  @@unique([userId,shiftId])
+  @@index([shiftId,status])
+  @@index([userId,status])
+}
+model SavedShift {
+  userId String
+  shiftId String
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  shift Shift @relation(fields:[shiftId], references:[id], onDelete:Cascade)
+  @@id([userId,shiftId])
+}
+model PassedShift {
+  userId String
+  shiftId String
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  shift Shift @relation(fields:[shiftId], references:[id], onDelete:Cascade)
+  @@id([userId,shiftId])
+}
+model Conversation {
+  id String @id @default(cuid())
+  applicationId String @unique
+  createdAt DateTime @default(now())
+  application Application @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+  participants ConversationParticipant[]
+  messages Message[]
+  reports Report[]
+}
+model ConversationParticipant {
+  conversationId String
+  userId String
+  lastReadAt DateTime @default(now())
+  blocked Boolean @default(false)
+  conversation Conversation @relation(fields:[conversationId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@id([conversationId,userId])
+  @@index([userId])
+}
+model Message {
+  id String @id @default(cuid())
+  conversationId String
+  senderId String
+  body String
+  createdAt DateTime @default(now())
+  conversation Conversation @relation(fields:[conversationId], references:[id], onDelete:Cascade)
+  sender User @relation(fields:[senderId], references:[id], onDelete:Restrict)
+  @@index([conversationId,createdAt])
+}
+model CheckIn {
+  id String @id @default(cuid())
+  applicationId String @unique
+  distanceMetres Float
+  accuracyMetres Float
+  demo Boolean @default(false)
+  createdAt DateTime @default(now())
+  application Application @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+}
+model ShiftOtp {
+  id String @id @default(cuid())
+  applicationId String @unique
+  hash String
+  expiresAt DateTime
+  attempts Int @default(0)
+  consumedAt DateTime?
+  createdAt DateTime @default(now())
+  application Application @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+}
+model ShiftSession {
+  id String @id @default(cuid())
+  applicationId String @unique
+  startedAt DateTime
+  endedAt DateTime?
+  demoSeconds Int @default(0)
+  approvedSeconds Int?
+  earningsPaise Int?
+  feePaise Int?
+  settledAt DateTime?
+  application Application @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+}
+model Wallet {
+  id String @id @default(cuid())
+  userId String @unique
+  balancePaise Int @default(0)
+  user User @relation(fields:[userId], references:[id], onDelete:Restrict)
+  transactions LedgerTransaction[]
+  withdrawals Withdrawal[]
+}
+model LedgerTransaction {
+  id String @id @default(cuid())
+  walletId String
+  type LedgerType
+  amountPaise Int
+  idempotencyKey String @unique
+  reference String
+  description String
+  createdAt DateTime @default(now())
+  wallet Wallet @relation(fields:[walletId], references:[id], onDelete:Restrict)
+  @@index([walletId,createdAt])
+  @@index([type,createdAt])
+}
+model Withdrawal {
+  id String @id @default(cuid())
+  walletId String
+  amountPaise Int
+  reference String @unique
+  idempotencyKey String @unique
+  status String @default("SIMULATED")
+  createdAt DateTime @default(now())
+  wallet Wallet @relation(fields:[walletId], references:[id], onDelete:Restrict)
+  @@index([walletId])
+}
+model Notification {
+  id String @id @default(cuid())
+  userId String
+  event String
+  title String
+  body String
+  href String
+  readAt DateTime?
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([userId,readAt,createdAt])
+}
+model Rating {
+  id String @id @default(cuid())
+  applicationId String
+  authorId String
+  subjectId String
+  score Int
+  comment String
+  createdAt DateTime @default(now())
+  application Application @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+  author User @relation("RatingAuthor",fields:[authorId], references:[id], onDelete:Restrict)
+  subject User @relation("RatingSubject",fields:[subjectId], references:[id], onDelete:Restrict)
+  @@unique([applicationId,authorId])
+}
+model Report {
+  id String @id @default(cuid())
+  userId String
+  shiftId String?
+  conversationId String?
+  subjectUserId String?
+  reason String
+  status String @default("OPEN")
+  resolution String?
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Restrict)
+  shift Shift? @relation(fields:[shiftId], references:[id], onDelete:Restrict)
+  conversation Conversation? @relation(fields:[conversationId], references:[id], onDelete:Restrict)
+  @@index([status,createdAt])
+}
+model Dispute {
+  id String @id @default(cuid())
+  applicationId String
+  userId String
+  reason String
+  previousStatus ApplicationStatus
+  status String @default("OPEN")
+  resolution String?
+  createdAt DateTime @default(now())
+  application Application @relation(fields:[applicationId], references:[id], onDelete:Restrict)
+  user User @relation(fields:[userId], references:[id], onDelete:Restrict)
+  @@index([status])
+}
+model PlatformSettings {
+  id String @id @default("platform")
+  commissionBps Int @default(1000)
+  matchingWeights Json @default("{\"skills\":50,\"schedule\":25,\"location\":15,\"category\":10}")
+  categories Json @default("[\"Media\",\"Technology\",\"Design\",\"Events\",\"Hospitality\",\"Sports\",\"Marketing\",\"Education\",\"Administration\"]")
+  updatedAt DateTime @updatedAt
+}
+model AuditLog {
+  id String @id @default(cuid())
+  actorId String
+  action String
+  targetId String
+  detail String
+  createdAt DateTime @default(now())
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  @@index([createdAt])
+}
+model RateLimit {
+  key String @id
+  count Int @default(1)
+  resetsAt DateTime
+}
+model OperatingExpense {
+  id String @id @default(cuid())
+  actorId String
+  category String
+  description String
+  kind String
+  amountPaise Int
+  incurredAt DateTime
+  createdAt DateTime @default(now())
+  actor User @relation(fields:[actorId], references:[id], onDelete:Restrict)
+  @@index([incurredAt])
+  @@index([actorId])
+}
